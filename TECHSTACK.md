@@ -18,12 +18,13 @@ CSV、JSON、SHA-256 与 Markdown 报告由 Python 标准库处理。
 ## 目录
 
 ```text
-evaluate.py  grade.py  extract.py  llm.py
-test_evaluate.py  test_grade.py  test_extract.py
+evaluate.py  grade.py  extract.py  llm.py  build_site.py
+test_evaluate.py  test_grade.py  test_extract.py  test_build_site.py
 data/          gitignored：gdpval.parquet、task_ids.txt、references/、gold/
 tasks/         gitignored：三产品独立题包、manifest.json、metrics.csv
 submissions/   gitignored：平铺交付物入口
 results/       gitignored：按题根目录隔离的报告和判定缓存
+site/          gitignored：静态站构建产物，同步到 botlearn public/eval/
 .github/workflows/ci.yml
 ```
 

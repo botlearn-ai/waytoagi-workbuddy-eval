@@ -152,6 +152,22 @@ rubric 每题 5 分，N 题满分为 5N。pairwise 每题取 0、0.5、1，1 表
 
 当前 judge 使用提取文本，包含原题、参考材料和产品答案；pairwise 另加入专家答案。图表、图片、页面布局、扫描 PDF、Excel 公式实际计算和文件可用性需人工复核。单份/单组提取文本上限 2,000,000 字符，Excel 上限 200,000 单元格，PDF 上限 500 页；文本为空或达到上限时本题报错。模型实际上下文容量也受所选模型限制。人工验收意见填在 notes；最终发布横评报告前抽查 judge 判定。
 
+## 7. 生成并发布自助测评静态站
+
+```bash
+uv run python build_site.py
+```
+
+读 `data/gdpval.parquet`、`data/task_ids.txt` 与本地缓存（附件、金标，缺失时自动下载），产出 `site/`（gitignored）：`index.html`、`task-01.html` 到 `task-20.html`、每题参考附件 zip 与专家金标文件，合计约 32 MB。页面为纯 HTML/CSS/JS，明暗主题跟随系统，UI 中文、题面与评分标准保留英文原文。
+
+发布：把 `site/` 整体拷贝为 botlearn 仓库的 `public/eval/`，随 botlearn 部署后服务于 botlearn.ai/eval/：
+
+```bash
+rsync -a --delete site/ <botlearn 仓库>/public/eval/
+```
+
+换题或改模板后重跑 `build_site.py` 再同步一次。
+
 ## 开发与旧交付物入口
 
 ```bash

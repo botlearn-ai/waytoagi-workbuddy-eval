@@ -1,4 +1,4 @@
-# 题面、素材、专家交付物、20 题清单:数据集本身公开,但选了哪 20 题不入库
+# 大文件本地缓存:题库 parquet、附件与金标下载缓存、选题清单
 data/
 
 # API key 与旧版留下的本地机密文件
@@ -12,6 +12,9 @@ tasks/
 
 # 判分结果与判定缓存
 results/
+
+# 静态站构建产物(build_site.py 生成,拷贝到 botlearn public/eval/ 发布)
+site/
 
 # 旧架构留下的判定存档:含 rubric_item_id 与逐条判定
 runs/

@@ -2,6 +2,8 @@
 
 用 OpenAI 公开的 GDPval 题库，对豆包工作、千问办公（QwenWork）和 WorkBuddy 的办公交付物做横向测评。当前测评从 220 题中选取 20 题，覆盖 XLSX、DOCX、PPTX、PDF 文件交付。
 
+除人工跑分流程外，仓库还能生成面向公众的自助测评静态站（`uv run python build_site.py`，发布于 botlearn.ai/eval/）：任何人挑一道题、下载附件、把题面粘进自己的 AI 办公产品，跑完与专家金标对比或按评分标准让 AI 打分。
+
 操作人在各产品中完成任务、收取文件并记录耗时和 token；脚本负责生成独立题包、校验材料、调用模型判分，以及汇总排行榜。产品做题环节由人工操作。
 
 ## 评分口径
@@ -30,7 +32,7 @@ curl -L --fail -o data/gdpval.parquet \
 
 在本地准备 `data/task_ids.txt`：每行一个题库中的 `task_id`，各行互不重复，行顺序对应题序号。参与现有测评时使用本地测评清单；开展自己的测评时自行选题。此文件由操作人提供，仓库中的脚本按该清单备题。
 
-题库和素材公开；**本轮选中的题目身份保留在本地**，以免产品方针对性优化。`data/`、`tasks/`、`results/`、`submissions/` 已加入 Git 忽略规则，对外用题序号指代题目。
+题库、素材、专家交付物、评分标准与选中的 20 题全部公开，自助测评站（botlearn.ai/eval/）全文呈现。`data/`、`tasks/`、`results/`、`submissions/` 为大文件缓存与本地产物，已加入 Git 忽略规则。
 
 ### 2. 生成三产品题包
 
@@ -96,7 +98,7 @@ uv run pytest -q
 uv run ruff check .
 ```
 
-项目采用根目录平铺 Python 脚本：`evaluate.py` 负责备题与报告，`grade.py` 负责判分与缓存，`extract.py` 提取办公文件文本，`llm.py` 调用 judge。测试使用合成数据；CI 执行 pytest 与 Ruff。
+项目采用根目录平铺 Python 脚本：`evaluate.py` 负责备题与报告，`grade.py` 负责判分与缓存，`extract.py` 提取办公文件文本，`llm.py` 调用 judge，`build_site.py` 生成自助测评静态站。测试使用合成数据；CI 执行 pytest 与 Ruff。
 
 | 文档 | 内容 |
 |---|---|

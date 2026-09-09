@@ -31,3 +31,7 @@ line-length = 100
 
 [tool.ruff.lint]
 select = ["E", "F", "W", "I", "UP", "B"]
+
+[tool.ruff.lint.per-file-ignores]
+# 内嵌 HTML/CSS 模板字符串:换行会改变页面渲染,行长不设限
+"build_site.py" = ["E501"]
