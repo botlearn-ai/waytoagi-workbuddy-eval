@@ -158,15 +158,15 @@ rubric 每题 5 分，N 题满分为 5N。pairwise 每题取 0、0.5、1，1 表
 uv run python build_site.py
 ```
 
-读 `data/gdpval.parquet`、`data/task_ids.txt` 与本地缓存（附件、金标，缺失时自动下载），产出 `site/`（gitignored）：`index.html`、`task-01.html` 到 `task-20.html`、每题参考附件 zip 与专家金标文件，合计约 32 MB。页面为纯 HTML/CSS/JS，明暗主题跟随系统，UI 中文、题面与评分标准保留英文原文。
+读 `data/gdpval.parquet`、`data/task_ids.txt` 与本地缓存（附件、金标，缺失时自动下载），产出 `site/`（gitignored）：`index.html`、`task-01.html` 到 `task-20.html`、每题参考附件 zip、专家金标文件与 `assets/fonts/` 自托管字体，合计约 32 MB。页面为纯 HTML/CSS/JS，单一浅色画布（coeval「浅灰柔光 Bento」体系），UI 中文、题面与评分标准保留英文原文。
 
-发布：把 `site/` 整体拷贝为 botlearn 仓库的 `public/eval/`，随 botlearn 部署后服务于 botlearn.ai/eval/：
+发布：把 `site/` 整体拷贝为 coeval 仓库的 `apps/coeval-web/public/gdpval/`，随 coeval 前端容器部署（合入 coeval main 自动部署 test 环境 coeval.test.botlearn.ai/gdpval/；prod 走 coeval 的 release.yml，见其 DEPLOYMENT.md）：
 
 ```bash
-rsync -a --delete site/ <botlearn 仓库>/public/eval/
+rsync -a --delete site/ <coeval 仓库>/apps/coeval-web/public/gdpval/
 ```
 
-换题或改模板后重跑 `build_site.py` 再同步一次。
+目录入口 `/gdpval` 由 coeval `apps/coeval-web/next.config.ts` 的一条 rewrite 指到 `/gdpval/index.html`，深层文件走 public/ 精确匹配。换题或改模板后重跑 `build_site.py` 再同步一次。
 
 ## 开发与旧交付物入口
 

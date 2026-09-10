@@ -1,7 +1,9 @@
 """生成公开自助测评静态站:读题库与本地缓存,产出 site/(首页、题目页、附件 zip、金标文件)。
 
 用法: uv run python build_site.py [--out site]
-页面模板固化自 scratchpad 设计稿(botlearn 设计 token,明暗双主题,纯 HTML/CSS/JS)。
+页面模板固化自 scratchpad/eval-site-design-coeval 设计稿(coeval「浅灰柔光 Bento」体系,
+token 逐条内联自 coeval apps/coeval-web/app/globals.css 的 @theme,单一浅色画布)。
+字体自托管:fonts/ 下的 Inter 可变字体与 Poppins Light,构建时拷入 site/assets/fonts/。
 """
 
 from __future__ import annotations
@@ -15,6 +17,8 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from string import Template
 from urllib.parse import quote
+
+FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 
 SECTOR_ZH = {
     "Finance and Insurance": "金融保险",
@@ -88,361 +92,336 @@ def rubric_lines(items: tuple[tuple[int, str], ...]) -> list[str]:
 
 
 # ============================================================
-# 模板:设计 token 与页面骨架,固化自 scratchpad/eval-site-design 设计稿
+# 模板:coeval「浅灰柔光 Bento」,固化自 scratchpad/eval-site-design-coeval 设计稿。
+# token 值与 coeval globals.css @theme 一一对应;coeval 改 token 时按名对照改 BASE_CSS。
 # ============================================================
 
-TOKENS_CSS = """
+BASE_CSS = """
+@font-face{
+  font-family:"Inter";
+  src:url("assets/fonts/inter-var.woff2") format("woff2");
+  font-weight:100 900;font-style:normal;font-display:swap;
+}
+@font-face{
+  font-family:"Poppins";
+  src:url("assets/fonts/poppins-300.woff2") format("woff2");
+  font-weight:300;font-style:normal;font-display:swap;
+}
 :root{
-  --background:#ffffff;
-  --foreground:oklch(0.145 0 0);
-  --card:#ffffff;
-  --surface-1:oklch(0.98 0 0);
-  --surface-2:oklch(0.96 0 0);
-  --muted-foreground:#717182;
-  --border:rgba(0,0,0,0.1);
-  --shell:oklch(0.15 0 0);
-  --shell-foreground:oklch(0.985 0 0);
-  --shell-muted:oklch(0.72 0 0);
-  --shell-border:rgba(255,255,255,0.14);
-  --accent:#ff4f40;
-  --accent-hover:#ff7b63;
-  --accent-foreground:#ffffff;
-  --code-bg:oklch(0.97 0 0);
-  --code-border:oklch(0.90 0 0);
-  --code-text:oklch(0.30 0 0);
-  --radius:0.625rem;
-  --sp-1:4px; --sp-2:8px; --sp-3:16px; --sp-4:24px; --sp-5:32px;
-  --sp-6:48px; --sp-7:64px;
-  --font-sans:var(--font-open-sans,"Open Sans"),-apple-system,BlinkMacSystemFont,"Segoe UI","Helvetica Neue",Arial,"PingFang SC","Microsoft YaHei",sans-serif;
-  --font-mono:ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,"Liberation Mono","Courier New",monospace;
-}
-@media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]){
-    --background:rgb(0 0 0);
-    --foreground:oklch(0.985 0 0);
-    --card:rgb(0 0 0);
-    --surface-1:oklch(0.20 0 0);
-    --surface-2:oklch(0.25 0 0);
-    --muted-foreground:oklch(0.708 0 0);
-    --border:oklch(0.269 0 0);
-    --shell:oklch(0.20 0 0);
-    --shell-foreground:oklch(0.985 0 0);
-    --shell-muted:oklch(0.70 0 0);
-    --shell-border:oklch(0.32 0 0);
-    --accent:#ff6357;
-    --accent-hover:#ff8a7e;
-    --code-bg:oklch(0.20 0 0);
-    --code-border:oklch(0.30 0 0);
-    --code-text:oklch(0.90 0 0);
-  }
-}
-[data-theme="dark"]{
-  --background:rgb(0 0 0);
-  --foreground:oklch(0.985 0 0);
-  --card:rgb(0 0 0);
-  --surface-1:oklch(0.20 0 0);
-  --surface-2:oklch(0.25 0 0);
-  --muted-foreground:oklch(0.708 0 0);
-  --border:oklch(0.269 0 0);
-  --shell:oklch(0.20 0 0);
-  --shell-foreground:oklch(0.985 0 0);
-  --shell-muted:oklch(0.70 0 0);
-  --shell-border:oklch(0.32 0 0);
-  --accent:#ff6357;
-  --accent-hover:#ff8a7e;
-  --code-bg:oklch(0.20 0 0);
-  --code-border:oklch(0.30 0 0);
-  --code-text:oklch(0.90 0 0);
+  --canvas:#e7e8eb;
+  --surface:rgba(255,255,255,0.72);
+  --surface-solid:#ffffff;
+  --line:rgba(255,255,255,0.6);
+  --hairline:rgba(0,0,0,0.06);
+  --ink:#111114;
+  --ink-soft:#3b3e46;
+  --muted:#5d6270;
+  --faint:#bfbfbf;
+  --brand-50:#e9f8ef;
+  --brand-500:#03af54;
+  --brand-700:#0a7d4e;
+  --r-chip:16px;
+  --r-card:28px;
+  --r-card-lg:32px;
+  --r-pill:1000px;
+  --font-sans:"Inter",ui-sans-serif,system-ui,-apple-system,"Segoe UI",
+    "PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC",sans-serif;
+  --font-num:"Poppins",var(--font-sans);
+  --font-mono:ui-monospace,"SF Mono","Cascadia Code","Menlo","Monaco",
+    "PingFang SC","Microsoft YaHei",monospace;
 }
 *{box-sizing:border-box}
 [hidden]{display:none !important}
-html{-webkit-text-size-adjust:100%}
+html{-webkit-text-size-adjust:100%;scroll-behavior:smooth}
 body{
   margin:0;
-  background:var(--background);
-  color:var(--foreground);
+  min-height:100svh;
+  background:var(--canvas);
+  color:var(--ink);
   font-family:var(--font-sans);
-  font-size:16px;
-  line-height:1.55;
-  letter-spacing:-0.01em;
+  font-size:15px;
+  line-height:1.6;
   -webkit-font-smoothing:antialiased;
 }
 a{color:inherit;text-decoration:none}
-.wrap{max-width:1120px;margin:0 auto;padding:0 var(--sp-4)}
-.t-sec{font-size:16px;font-weight:600;line-height:1.4;margin:0}
-.t-meta{font-size:13px;line-height:1.5;color:var(--muted-foreground);margin:0}
+h1,h2,h3{font-weight:800;letter-spacing:-0.02em;margin:0}
+p,ul,ol{margin:0}
+:focus-visible{outline:2px solid var(--brand-500);outline-offset:2px}
+.cjk-balance{word-break:keep-all;overflow-wrap:break-word;line-break:strict}
+.container{width:100%;max-width:1040px;margin-inline:auto;padding-inline:20px}
+@media (min-width:1024px){.container{padding-inline:32px}}
+.t-sec{font-size:17px;line-height:1.4}
+.t-body{font-size:15px;line-height:1.65;color:var(--ink-soft)}
+.t-meta{font-size:13px;line-height:1.5;color:var(--muted)}
+.num{font-family:var(--font-num);font-weight:300;font-feature-settings:"tnum" 1}
+.mono{font-family:var(--font-mono)}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border-radius:var(--r-pill);padding:12px 20px;
+  font-family:inherit;font-size:15px;font-weight:600;line-height:1;
+  min-height:44px;cursor:pointer;user-select:none;
+  transition:background .18s ease,border-color .18s ease,transform .12s ease;
+}
+.btn:active{transform:scale(.97)}
+.btn-dark{background:var(--ink);color:#fff;border:1px solid var(--ink)}
+.btn-dark:hover{background:#000}
 .topbar{
-  display:flex;align-items:center;justify-content:space-between;
-  max-width:1120px;margin:0 auto;padding:var(--sp-3) var(--sp-4);
+  position:sticky;top:0;z-index:40;
+  background:rgba(255,255,255,.65);
+  backdrop-filter:blur(20px);-webkit-backdrop-filter:blur(20px);
+  border-bottom:1px solid var(--hairline);
 }
-.brand{font-size:13px;letter-spacing:0.01em}
-.brand b{font-weight:600}
-.brand span{color:var(--muted-foreground)}
-.theme-toggle{
-  font-family:inherit;font-size:13px;color:var(--muted-foreground);
-  background:transparent;border:1px solid var(--border);
-  border-radius:var(--radius);padding:4px 10px;cursor:pointer;
+.topbar .container{display:flex;align-items:center;justify-content:space-between;gap:16px;height:64px}
+.logo{display:flex;align-items:center;gap:10px}
+.logo-mark{
+  display:flex;align-items:center;justify-content:center;
+  width:36px;height:36px;border-radius:12px;background:var(--ink);color:#fff;flex:none;
 }
-.theme-toggle:hover{border-color:var(--accent)}
-.sitefoot{border-top:1px solid var(--border)}
-.sitefoot .wrap{padding-top:var(--sp-4);padding-bottom:var(--sp-6)}
-.btn-primary{
-  display:inline-flex;align-items:center;gap:var(--sp-2);
-  background:var(--accent);color:var(--accent-foreground);
-  border:none;border-radius:var(--radius);
-  font-family:inherit;font-size:16px;font-weight:600;
-  padding:12px 22px;cursor:pointer;
+.logo-word{font-size:17px;font-weight:800;letter-spacing:-0.02em;white-space:nowrap}
+.navpills{
+  display:flex;align-items:center;gap:4px;
+  padding:4px;border-radius:var(--r-pill);
+  border:1px solid var(--hairline);background:rgba(255,255,255,.55);
 }
-.btn-primary:hover{background:var(--accent-hover)}
+.navpills a{
+  padding:6px 16px;border-radius:var(--r-pill);
+  font-size:13px;font-weight:500;color:var(--muted);white-space:nowrap;
+  transition:color .18s ease;
+}
+.navpills a:hover{color:var(--ink)}
+.navpills a[aria-current="page"]{background:var(--ink);color:#fff}
+.eyebrow{font-size:13px;font-weight:600;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.sitefoot{border-top:1px solid var(--hairline)}
+.sitefoot .container{padding-top:24px;padding-bottom:48px}
+@media (max-width:600px){
+  .navpills a{padding:6px 10px}
+}
 """
 
-INDEX_CSS = TOKENS_CSS + """
-.t-site{font-size:32px;font-weight:500;line-height:1.25;letter-spacing:-0.02em;margin:0}
-.sitefoot{margin-top:var(--sp-7)}
-#s-intro{padding:var(--sp-6) 0 var(--sp-7)}
-.lede{max-width:620px;margin:var(--sp-3) 0 0;line-height:1.75}
-.howto{
-  margin-top:var(--sp-6);
-  background:var(--shell);
-  color:var(--shell-foreground);
-  border:1px solid var(--shell-border);
-  border-radius:var(--radius);
-  padding:var(--sp-5);
-}
-.howto .t-sec{color:var(--shell-foreground)}
-.steps{
-  list-style:none;margin:var(--sp-4) 0 0;padding:0;
-  display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-4);
-}
-.steps li{display:flex;flex-direction:column;gap:var(--sp-2)}
-.step-n{
-  display:inline-flex;align-items:center;justify-content:center;
-  width:24px;height:24px;border-radius:50%;
-  border:1px solid var(--shell-border);
-  font-family:var(--font-mono);font-size:13px;
-  color:var(--shell-foreground);
-}
-.step-t{font-size:16px;font-weight:600;margin:0}
-.step-d{margin:0;font-size:16px;line-height:1.6;color:var(--shell-muted)}
-.howto-foot{margin-top:var(--sp-5);padding-top:var(--sp-4);border-top:1px solid var(--shell-border)}
-#s-tasks{padding-bottom:var(--sp-5)}
-.sec-head{display:flex;align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-5)}
-#taskGrid{display:flex;flex-direction:column;gap:var(--sp-6)}
-.fmt-head{
-  display:flex;align-items:baseline;gap:var(--sp-3);
-  padding-bottom:var(--sp-2);border-bottom:1px solid var(--border);
-  margin-bottom:var(--sp-3);
-}
-.fmt-tag{font-family:var(--font-mono);font-size:13px;font-weight:600;letter-spacing:0.04em}
-.fmt-name{font-size:16px;font-weight:600}
-.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:var(--sp-3)}
+INDEX_CSS = BASE_CSS + """
+.t-hero{font-size:38px;line-height:1.15;letter-spacing:-0.03em}
 .card{
-  display:flex;flex-direction:column;gap:var(--sp-2);
-  border:1px solid var(--border);border-radius:var(--radius);
-  background:var(--card);padding:var(--sp-3);min-height:132px;
+  background:var(--surface);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);
+  border-radius:var(--r-card);
+  box-shadow:none;
 }
-.card:hover{border-color:var(--accent)}
-.card .ord{font-family:var(--font-mono);font-size:13px;color:var(--muted-foreground)}
-.card .occ{font-size:16px;line-height:1.4}
-.card .meta{font-size:13px;color:var(--muted-foreground);margin-top:auto}
-@media (max-width:1000px){
-  .steps{grid-template-columns:repeat(2,1fr)}
+.card-hover{transition:border-color .18s ease,background .18s ease}
+.card-hover:hover{border-color:rgba(255,255,255,.95);background:rgba(255,255,255,.86)}
+.btn-onlight{background:#fff;color:var(--ink);border:1px solid #fff}
+.btn-onlight:hover{background:#f2f2f4}
+.badge{
+  display:inline-flex;align-items:center;gap:6px;
+  padding:4px 12px;border-radius:var(--r-pill);
+  font-size:13px;font-weight:600;
+}
+.badge-pill{background:var(--surface-solid);color:var(--ink)}
+#s-intro{padding:56px 0 0}
+.lede{max-width:600px;margin-top:14px}
+.howto{
+  margin-top:40px;
+  background:var(--ink);
+  border-radius:var(--r-card-lg);
+  padding:40px;
+  color:#fff;
+}
+.howto-eyebrow{
+  font-size:13px;font-weight:600;letter-spacing:.12em;
+  text-transform:uppercase;color:rgba(255,255,255,.55);
+}
+.steps{
+  list-style:none;padding:0;margin:24px 0 0;
+  display:grid;grid-template-columns:repeat(4,1fr);gap:28px;
+}
+.step-n{display:block;font-size:30px;line-height:1;color:rgba(255,255,255,.45)}
+.step-t{font-size:15px;font-weight:800;margin-top:12px;letter-spacing:-0.01em}
+.step-d{font-size:13px;line-height:1.6;color:rgba(255,255,255,.7);margin-top:6px}
+.howto-foot{margin-top:32px;padding-top:24px;border-top:1px solid rgba(255,255,255,.15)}
+#s-tasks{padding:72px 0 0}
+.sec-head{margin-bottom:28px}
+.sec-head .t-sec{margin-top:6px}
+.sec-head .t-meta{margin-top:6px}
+#taskGrid{display:flex;flex-direction:column;gap:44px}
+.fmt-head{
+  display:flex;align-items:center;gap:12px;
+  padding-bottom:12px;border-bottom:1px solid var(--hairline);margin-bottom:16px;
+}
+.fmt-head .badge-pill .mono{font-weight:600;letter-spacing:.04em}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}
+.task{
+  display:flex;flex-direction:column;
+  padding:20px;min-height:156px;
+}
+.task .ord{font-size:22px;line-height:1;color:var(--muted)}
+.task .occ{font-size:15px;font-weight:600;line-height:1.45;margin-top:10px;color:var(--ink)}
+.task .meta{margin-top:auto;padding-top:14px}
+.sitefoot{margin-top:72px}
+@media (max-width:900px){
+  .steps{grid-template-columns:repeat(2,1fr);gap:24px}
   .cards{grid-template-columns:repeat(2,1fr)}
 }
-@media (max-width:620px){
-  .t-site{font-size:26px}
-  .steps{grid-template-columns:1fr;gap:var(--sp-3)}
+@media (max-width:600px){
+  #s-intro{padding-top:36px}
+  .t-hero{font-size:28px}
+  .howto{padding:24px;border-radius:var(--r-card)}
+  .steps{grid-template-columns:1fr;gap:20px}
   .cards{grid-template-columns:1fr}
-  .howto{padding:var(--sp-4)}
-  .card{min-height:0}
+  .task{min-height:0}
+  #s-tasks{padding-top:48px}
 }
 """
 
-TASK_CSS = TOKENS_CSS + """
-.t-task{font-size:24px;font-weight:500;line-height:1.3;letter-spacing:-0.02em;margin:0}
-.sitefoot{margin-top:var(--sp-6)}
-.pagehead{padding:var(--sp-4) 0 var(--sp-4)}
-.crumb{display:inline-block;font-size:13px;color:var(--muted-foreground);margin-bottom:var(--sp-3)}
-.crumb:hover{color:var(--accent)}
-.ord-mark{font-family:var(--font-mono);color:var(--muted-foreground)}
-.head-meta{margin-top:var(--sp-2)}
+TASK_CSS = BASE_CSS + """
+.t-task{font-size:26px;line-height:1.25;letter-spacing:-0.02em}
+.card{
+  background:var(--surface);
+  backdrop-filter:blur(8px);
+  -webkit-backdrop-filter:blur(8px);
+  border:1px solid var(--line);
+  border-radius:var(--r-card);
+  box-shadow:none;
+  padding:32px;
+}
+.inset{background:var(--canvas);border-radius:var(--r-chip)}
+.btn-primary{background:rgba(255,255,255,.7);color:var(--ink);border:1px solid rgba(0,0,0,.15)}
+.btn-primary:hover{background:#fff}
+.btn.is-done{background:var(--brand-700);border-color:var(--brand-700);color:#fff}
+.btn-quiet{
+  background:transparent;border:1px solid transparent;color:var(--muted);
+  font-size:13px;font-weight:500;padding:8px 0;min-height:36px;
+}
+.btn-quiet:hover{color:var(--ink)}
+.pagehead{padding:32px 0 20px}
+.crumb{display:inline-block;font-size:13px;color:var(--muted);margin-bottom:14px}
+.crumb:hover{color:var(--ink)}
+.t-task .ord{color:var(--muted);margin-right:10px}
+.head-meta{margin-top:10px}
 .stepbar{
-  position:sticky;top:0;z-index:5;
-  background:var(--background);
-  border-top:1px solid var(--border);
-  border-bottom:1px solid var(--border);
+  position:sticky;top:64px;z-index:30;
+  background:rgba(255,255,255,.72);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+  border-top:1px solid var(--hairline);
+  border-bottom:1px solid var(--hairline);
 }
-.stepbar ol{
-  list-style:none;display:flex;gap:var(--sp-5);
-  max-width:1120px;margin:0 auto;padding:var(--sp-3) var(--sp-4);
-  overflow-x:auto;
+.stepbar ol{list-style:none;display:flex;gap:28px;padding:12px 0;margin:0;overflow-x:auto}
+.stepbar li{
+  display:flex;align-items:center;gap:8px;white-space:nowrap;
+  font-size:13px;color:var(--muted);
 }
-.stepbar li{display:flex;align-items:center;gap:var(--sp-2);white-space:nowrap;font-size:13px;color:var(--muted-foreground)}
 .stepbar .dot{
   display:inline-flex;align-items:center;justify-content:center;
-  width:20px;height:20px;border-radius:50%;
-  border:1px solid var(--border);
-  font-family:var(--font-mono);font-size:13px;line-height:1;
+  width:20px;height:20px;border-radius:50%;flex:none;
+  border:1px solid rgba(0,0,0,.15);font-size:13px;line-height:1;color:var(--muted);
 }
-.stepbar li.done{color:var(--muted-foreground)}
-.stepbar li.done .dot{border-color:var(--muted-foreground)}
-.stepbar li.now{color:var(--foreground);font-weight:600}
-.stepbar li.now .dot{background:var(--foreground);color:var(--background);border-color:var(--foreground)}
+.stepbar li.done .dot{background:var(--brand-700);border-color:var(--brand-700);color:#fff}
+.stepbar li.now{color:var(--ink);font-weight:600}
+.stepbar li.now .dot{background:var(--ink);border-color:var(--ink);color:#fff}
 .pagenav{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--sp-4);
-  border-top:1px solid var(--border);padding-top:var(--sp-4);margin-top:var(--sp-6);
+  display:flex;align-items:center;justify-content:space-between;gap:20px;
+  border-top:1px solid var(--hairline);padding-top:24px;margin-top:56px;
 }
-.pagenav .next{font-size:16px}
-.pagenav .next:hover{color:var(--accent)}
-.screen{padding:var(--sp-6) 0}
-.sec-head{margin-bottom:var(--sp-3)}
-.sec-note{margin:var(--sp-2) 0 0;max-width:640px}
-.btn-outline{
-  display:inline-flex;align-items:center;gap:var(--sp-2);
-  background:transparent;color:var(--foreground);
-  border:1px solid var(--border);border-radius:var(--radius);
-  font-family:inherit;font-size:16px;font-weight:500;
-  padding:10px 18px;cursor:pointer;
-}
-.btn-outline:hover{border-color:var(--accent)}
-.action{display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-4);margin-top:80px}
-.action-row{display:flex;align-items:center;gap:var(--sp-3);flex-wrap:wrap}
-.filenames summary{
-  font-size:13px;color:var(--muted-foreground);cursor:pointer;width:max-content;
-}
-.filenames summary:hover{color:var(--accent)}
+.pagenav .next{font-size:15px;font-weight:600}
+.pagenav .next .ord{color:var(--muted);margin:0 4px}
+.pagenav .next:hover{color:var(--ink)}
+.sitefoot{margin-top:56px}
+.screen{padding-top:40px}
+.sec-head .t-sec{margin-top:6px}
+.sec-note{margin-top:8px;max-width:640px}
+.action{margin-top:56px;display:flex;flex-direction:column;align-items:flex-start;gap:20px}
+.action-row{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
 .filelist{
-  list-style:none;margin:var(--sp-3) 0 0;padding:var(--sp-3);
-  background:var(--code-bg);border:1px solid var(--code-border);border-radius:var(--radius);
-  font-family:var(--font-mono);font-size:13px;color:var(--code-text);
-  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--sp-2) var(--sp-4);
-  max-width:900px;
+  list-style:none;margin:0;padding:20px;
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 20px;
+  font-family:var(--font-mono);font-size:13px;line-height:1.6;color:var(--ink-soft);
 }
 .filelist li{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.promptbox{
-  margin-top:var(--sp-3);
-  border:1px solid var(--code-border);border-radius:var(--radius);
-  background:var(--code-bg);overflow:hidden;max-width:900px;
-}
+.promptbox{margin-top:20px;overflow:hidden}
 .pb-head{
-  display:flex;align-items:center;justify-content:space-between;gap:var(--sp-3);
-  padding:var(--sp-3);border-bottom:1px solid var(--code-border);
+  display:flex;align-items:center;justify-content:space-between;gap:16px;
+  padding:14px 20px;border-bottom:1px solid var(--hairline);
 }
 .pb-wrap{position:relative}
 .pb-body{
-  margin:0;padding:var(--sp-4);
-  font-family:var(--font-mono);font-size:16px;line-height:1.75;color:var(--code-text);
+  margin:0;padding:20px;
+  font-family:var(--font-mono);font-size:13px;line-height:1.85;color:var(--ink-soft);
   white-space:pre-wrap;word-break:break-word;
   max-height:300px;overflow:hidden;
 }
 .pb-wrap.open .pb-body{max-height:none}
 .pb-wrap::after{
   content:"";position:absolute;left:0;right:0;bottom:0;height:96px;pointer-events:none;
-  background:linear-gradient(to bottom,transparent,var(--code-bg));
+  background:linear-gradient(to bottom,rgba(231,232,235,0),var(--canvas));
 }
 .pb-wrap.open::after{display:none}
-.pb-more{
-  width:100%;background:transparent;border:none;border-top:1px solid var(--code-border);
-  font-family:inherit;font-size:13px;color:var(--muted-foreground);
-  padding:10px;cursor:pointer;
-}
-.pb-more:hover{color:var(--accent)}
+.pb-more{width:100%;border-top:1px solid var(--hairline);border-radius:0}
 .spoiler{
-  margin-top:var(--sp-3);
-  border:1px dashed var(--border);border-radius:var(--radius);
-  background:var(--surface-1);
-  padding:var(--sp-5);
-  display:flex;flex-direction:column;align-items:flex-start;gap:var(--sp-3);
-  max-width:900px;
+  margin-top:20px;padding:32px;
+  border:1px dashed rgba(0,0,0,.16);
+  display:flex;flex-direction:column;align-items:flex-start;gap:16px;
 }
-.review-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--sp-4);margin-top:var(--sp-3);max-width:900px}
-.review-card{
-  border:1px solid var(--border);border-radius:var(--radius);
-  padding:var(--sp-4);display:flex;flex-direction:column;gap:var(--sp-3);
-}
-.review-card p{margin:0}
+.review-body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;margin-top:20px}
+.review-card{padding:24px;display:flex;flex-direction:column;gap:14px}
+.review-card h3{font-size:15px}
 .filechip{
-  font-family:var(--font-mono);font-size:13px;color:var(--code-text);
-  background:var(--code-bg);border:1px solid var(--code-border);border-radius:var(--radius);
-  padding:var(--sp-2) var(--sp-3);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-family:var(--font-mono);font-size:13px;color:var(--ink-soft);
+  background:var(--surface-solid);border-radius:var(--r-pill);
+  padding:8px 16px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
 }
 .rubric-sample{
-  margin:0;padding:var(--sp-3);
-  background:var(--code-bg);border:1px solid var(--code-border);border-radius:var(--radius);
-  font-family:var(--font-mono);font-size:13px;line-height:1.7;color:var(--code-text);
+  margin:0;padding:16px;
+  background:var(--surface-solid);border-radius:12px;
+  font-family:var(--font-mono);font-size:13px;line-height:1.7;color:var(--ink-soft);
   white-space:pre-wrap;
 }
-.review-card .btn-outline,.review-card a.btn-outline{margin-top:auto;align-self:flex-start}
-@media (max-width:820px){
+.review-card .btn{margin-top:auto;width:100%}
+@media (max-width:860px){
   .filelist{grid-template-columns:1fr}
   .review-body{grid-template-columns:1fr}
 }
-@media (max-width:620px){
-  .t-task{font-size:20px}
-  .action{margin-top:var(--sp-5)}
-  .stepbar ol{gap:var(--sp-4)}
-  .pagenav{flex-direction:column;align-items:flex-start;gap:var(--sp-2)}
+@media (max-width:600px){
+  .t-task{font-size:22px}
+  .card{padding:22px;border-radius:var(--r-card)}
+  .spoiler{padding:22px}
+  .action{margin-top:36px}
+  .stepbar ol{gap:18px}
+  .pagenav{flex-direction:column;align-items:flex-start;gap:12px}
 }
 """
 
-THEME_JS = """
-  var order=['auto','light','dark'];
-  var label={auto:'主题 · 跟随系统',light:'主题 · 亮',dark:'主题 · 暗'};
-  var i=0, btn=document.getElementById('themeBtn');
-  btn.addEventListener('click',function(){
-    i=(i+1)%order.length;
-    var m=order[i];
-    if(m==='auto'){document.documentElement.removeAttribute('data-theme');}
-    else{document.documentElement.setAttribute('data-theme',m);}
-    btn.textContent=label[m];
-  });
-"""
-
-TASK_JS = THEME_JS + """
-  var wrap=document.getElementById('pbWrap'), more=document.getElementById('pbMore');
-  more.addEventListener('click',function(){
-    var open=wrap.classList.toggle('open');
-    more.textContent=open?'收起':'展开全文';
-  });
-  function copy(btn,text,done){
-    var old=btn.textContent;
-    navigator.clipboard.writeText(text).then(function(){
-      btn.textContent=done;
-      setTimeout(function(){btn.textContent=old;},1600);
-    });
-  }
-  document.getElementById('copyPrompt').addEventListener('click',function(){
-    copy(this,document.getElementById('pbBody').textContent,'已复制');
-  });
-  document.getElementById('copyRubric').addEventListener('click',function(){
-    copy(this,document.getElementById('rubricFull').textContent,'已复制');
-  });
-  document.getElementById('revealBtn').addEventListener('click',function(){
-    document.getElementById('spoiler').hidden=true;
-    document.getElementById('reviewBody').hidden=false;
-  });
-  var items=[].slice.call(document.querySelectorAll('.stepbar li[data-step]'));
-  var secs=items.map(function(li){return document.getElementById(li.dataset.step);});
-  function sync(){
-    var line=window.scrollY+140, cur=0;
-    secs.forEach(function(s,k){ if(s.offsetTop<=line) cur=k; });
-    items.forEach(function(li,k){ li.classList.toggle('now',k===cur); });
-  }
-  window.addEventListener('scroll',sync,{passive:true});
-  sync();
-"""
+# 顶栏:Logo 与导航胶囊照抄 coeval SiteNav;站点挂在同域 /gdpval/ 下,
+# 「测评」指向本站首页,其余两项接 coeval 真路径。
+TOPBAR_TEMPLATE = Template("""<header class="topbar">
+  <div class="container">
+    <a class="logo" href="/" aria-label="回到 Eval 首页">
+      <span class="logo-mark" aria-hidden="true">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+             stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/>
+          <path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/>
+        </svg>
+      </span>
+      <span class="logo-word">Eval</span>
+    </a>
+    <nav class="navpills" aria-label="主导航">
+      <a href="${home_href}" aria-current="page">测评</a>
+      <a href="/reports">我的报告</a>
+      <a href="/connect">接入 Agent</a>
+    </nav>
+  </div>
+</header>""")
 
 FOOTER_HTML = (
-    '<footer class="sitefoot">\n  <div class="wrap">\n'
+    '<footer class="sitefoot">\n  <div class="container">\n'
     '    <p class="t-meta">题面、参考附件、专家交付物与评分标准均来自 OpenAI 公开的'
-    ' GDPval 数据集。本站由 botlearn 制作。</p>\n  </div>\n</footer>'
+    ' GDPval 数据集。本站是 Eval 的公开测评工作台。</p>\n  </div>\n</footer>'
 )
 
-TOPBAR_HTML = (
-    '<header class="topbar">\n'
-    '  <div class="brand"><b>botlearn</b> <span>/ eval</span></div>\n'
-    '  <button class="theme-toggle" id="themeBtn" type="button">主题 · 跟随系统</button>\n'
-    '</header>'
+CHECK_SVG = (
+    '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" '
+    'stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round">'
+    '<path d="M20 6 9 17l-5-5"/></svg>'
 )
 
 INDEX_TEMPLATE = Template("""<!DOCTYPE html>
@@ -450,7 +429,7 @@ INDEX_TEMPLATE = Template("""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>GDPval 办公实战测评 · botlearn</title>
+<title>GDPval 办公实战测评 · Eval</title>
 <style>${css}</style>
 </head>
 <body>
@@ -460,46 +439,47 @@ ${topbar}
 <main>
 
   <section id="s-intro">
-    <div class="wrap">
-      <h1 class="t-site">GDPval 办公实战测评</h1>
-      <p class="lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库。题面是英文原题，交付的是能直接打开的办公文件：表格、文档、演示、报告。</p>
+    <div class="container">
+      <h1 class="t-hero cjk-balance">GDPval 办公实战测评</h1>
+      <p class="t-body lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库。题面是英文原题，交付的是能直接打开的办公文件：表格、文档、演示、报告。</p>
 
       <div class="howto">
-        <h2 class="t-sec">怎么玩</h2>
+        <p class="howto-eyebrow">怎么玩</p>
         <ol class="steps">
           <li>
-            <span class="step-n">1</span>
-            <h3 class="step-t">挑一道题</h3>
-            <p class="step-d">${count} 道题按交付格式分组，点开卡片进题目页。</p>
+            <span class="step-n num">01</span>
+            <h2 class="step-t">挑一道题</h2>
+            <p class="step-d">按交付格式分组，点开卡片进题目页。</p>
           </li>
           <li>
-            <span class="step-n">2</span>
-            <h3 class="step-t">下载参考附件</h3>
-            <p class="step-d">一键打包 zip，解压到本地一个新建的空目录。</p>
+            <span class="step-n num">02</span>
+            <h2 class="step-t">下载参考附件</h2>
+            <p class="step-d">打包 zip，解压到本地一个新建的空目录。</p>
           </li>
           <li>
-            <span class="step-n">3</span>
-            <h3 class="step-t">复制题面去跑</h3>
-            <p class="step-d">粘进 WorkBuddy、豆包工作或千问办公，让它产出办公文件。</p>
+            <span class="step-n num">03</span>
+            <h2 class="step-t">复制题面去跑</h2>
+            <p class="step-d">粘进你要测的 AI 办公产品，让它产出文件。</p>
           </li>
           <li>
-            <span class="step-n">4</span>
-            <h3 class="step-t">验收结果</h3>
-            <p class="step-d">和专家金标人工对比，或把评分标准交给 AI 逐条打分。</p>
+            <span class="step-n num">04</span>
+            <h2 class="step-t">验收结果</h2>
+            <p class="step-d">和专家金标人工对比，或让 AI 按标准逐条打分。</p>
           </li>
         </ol>
         <div class="howto-foot">
-          <a class="btn-primary" href="#s-tasks">挑一道题 ↓</a>
+          <a class="btn btn-onlight" href="#s-tasks">挑一道题 ↓</a>
         </div>
       </div>
     </div>
   </section>
 
   <section id="s-tasks">
-    <div class="wrap">
+    <div class="container">
       <div class="sec-head">
-        <h2 class="t-sec">${count} 道题</h2>
-        <p class="t-meta">按交付格式分组</p>
+        <p class="eyebrow">第 1 步</p>
+        <h2 class="t-sec">挑一道题</h2>
+        <p class="t-meta">${count} 道题按交付格式分组。</p>
       </div>
 
       <div id="taskGrid">
@@ -512,10 +492,6 @@ ${groups}
 
 ${footer}
 
-<script>
-(function(){${js}})();
-</script>
-
 </body>
 </html>
 """)
@@ -525,7 +501,7 @@ TASK_TEMPLATE = Template("""<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${ord2} ${occupation} · GDPval 办公实战测评</title>
+<title>${ord2} ${occupation} · GDPval 办公实战测评 · Eval</title>
 <style>${css}</style>
 </head>
 <body>
@@ -533,87 +509,98 @@ TASK_TEMPLATE = Template("""<!DOCTYPE html>
 ${topbar}
 
 <div class="pagehead">
-  <div class="wrap">
+  <div class="container">
     <a class="crumb" href="index.html">← ${count} 道题</a>
-    <h1 class="t-task"><span class="ord-mark">${ord2}</span> ${occupation}</h1>
+    <h1 class="t-task"><span class="ord num">${ord2}</span>${occupation}</h1>
     <p class="t-meta head-meta">${head_meta}</p>
   </div>
 </div>
 
-<nav class="stepbar" id="stepbar">
-  <ol>
-    <li class="done"><span class="dot">✓</span>挑一道题</li>
-    <li class="now" data-step="s-attach"><span class="dot">2</span>下载参考附件</li>
-    <li data-step="s-prompt"><span class="dot">3</span>复制题面去跑</li>
-    <li data-step="s-review"><span class="dot">4</span>验收结果</li>
-  </ol>
+<nav class="stepbar" id="stepbar" aria-label="流程位置">
+  <div class="container">
+    <ol>
+      <li class="done"><span class="dot" aria-hidden="true">${check_svg}</span>挑一道题</li>
+      <li class="now" data-step="s-attach"><span class="dot num">2</span>下载参考附件</li>
+      <li data-step="s-prompt"><span class="dot num">3</span>复制题面去跑</li>
+      <li data-step="s-review"><span class="dot num">4</span>验收结果</li>
+    </ol>
+  </div>
 </nav>
 
 <main>
 
   <section class="screen" id="s-attach">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2 class="t-sec">2 · 参考附件</h2>
-        <p class="sec-note">${attach_note}</p>
-      </div>
+    <div class="container">
+      <div class="card">
+        <div class="sec-head">
+          <p class="eyebrow">第 2 步</p>
+          <h2 class="t-sec">参考附件</h2>
+          <p class="t-body sec-note">${attach_note}</p>
+        </div>
 ${attach_action}
+      </div>
     </div>
   </section>
 
   <section class="screen" id="s-prompt">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2 class="t-sec">3 · 题面 prompt</h2>
-        <p class="sec-note">原样粘进产品的聊天框，不要翻译。</p>
-      </div>
+    <div class="container">
+      <div class="card">
+        <div class="sec-head">
+          <p class="eyebrow">第 3 步</p>
+          <h2 class="t-sec">题面 prompt</h2>
+          <p class="t-body sec-note">原样粘进产品的聊天框，不要翻译。</p>
+        </div>
 
-      <div class="promptbox" id="promptBox">
-        <div class="pb-head">
-          <p class="t-meta">英文原题 · ${prompt_chars} 字符</p>
-          <button class="btn-primary" id="copyPrompt" type="button">复制题面</button>
-        </div>
-        <div class="pb-wrap" id="pbWrap">
+        <div class="promptbox inset" id="promptBox">
+          <div class="pb-head">
+            <p class="t-meta">英文原题 · ${prompt_chars} 字符</p>
+            <button class="btn btn-dark" id="copyPrompt" type="button">复制题面</button>
+          </div>
+          <div class="pb-wrap" id="pbWrap">
 <pre class="pb-body" id="pbBody">${prompt_html}</pre>
+          </div>
+          <button class="btn btn-quiet pb-more" id="pbMore" type="button">展开全文</button>
         </div>
-        <button class="pb-more" id="pbMore" type="button">展开全文</button>
       </div>
     </div>
   </section>
 
   <section class="screen" id="s-review">
-    <div class="wrap">
-      <div class="sec-head">
-        <h2 class="t-sec">4 · 验收结果</h2>
-        <p class="sec-note">两种方式任选其一。</p>
-      </div>
+    <div class="container">
+      <div class="card">
+        <div class="sec-head">
+          <p class="eyebrow">第 4 步</p>
+          <h2 class="t-sec">验收结果</h2>
+          <p class="t-body sec-note">两种方式任选其一。</p>
+        </div>
 
-      <div class="spoiler" id="spoiler">
-        <p class="t-meta">这一区放着专家交付物和 ${rubric_count} 条评分标准。先看会影响你自己的作答。</p>
-        <button class="btn-primary" id="revealBtn" type="button">我做完了，展开验收材料</button>
-      </div>
+        <div class="spoiler inset" id="spoiler">
+          <p class="t-meta">这一区放着专家交付物和 ${rubric_count} 条评分标准。先看会影响你自己的作答。</p>
+          <button class="btn btn-dark" id="revealBtn" type="button">我做完了，展开验收材料</button>
+        </div>
 
-      <div class="review-body" id="reviewBody" hidden>
-        <div class="review-card">
-          <h3 class="t-sec">人工对比金标</h3>
-          <p class="t-meta">下载专家做的那一份，和你的产出并排打开对比。</p>
+        <div class="review-body" id="reviewBody" hidden>
+          <div class="review-card inset">
+            <h3>人工对比金标</h3>
+            <p class="t-meta">下载专家做的那一份，和你的产出并排打开对比。</p>
 ${gold_chips}
-          <a class="btn-outline" href="${gold_href}" download>${gold_btn}</a>
+            <a class="btn btn-primary" href="${gold_href}" download>${gold_btn}</a>
+          </div>
+          <div class="review-card inset">
+            <h3>交给 AI 按标准打分</h3>
+            <p class="t-meta">把 ${rubric_count} 条标准、你的产出、专家交付物一起发给 AI，让它逐条判定再按权重加总。</p>
+            <pre class="rubric-sample">${rubric_sample}</pre>
+            <button class="btn btn-primary" id="copyRubric" type="button">复制全部 ${rubric_count} 条标准</button>
+          </div>
         </div>
-        <div class="review-card">
-          <h3 class="t-sec">交给 AI 按标准打分</h3>
-          <p class="t-meta">把 ${rubric_count} 条标准、你的产出、专家交付物一起发给 AI，让它逐条判定再按权重加总。</p>
-          <pre class="rubric-sample">${rubric_sample}</pre>
-          <button class="btn-outline" id="copyRubric" type="button">复制全部 ${rubric_count} 条标准</button>
-        </div>
+        <pre id="rubricFull" hidden>${rubric_full}</pre>
       </div>
-      <pre id="rubricFull" hidden>${rubric_full}</pre>
     </div>
   </section>
 
 </main>
 
-<div class="wrap">
+<div class="container">
   <nav class="pagenav">
     <a class="crumb" href="index.html">← ${count} 道题</a>
 ${next_link}
@@ -623,7 +610,54 @@ ${next_link}
 ${footer}
 
 <script>
-(function(){${js}})();
+(function(){
+  var ft=document.getElementById('fileToggle'), fl=document.getElementById('fileList');
+  if(ft){
+    var ftLabel=ft.textContent;
+    ft.addEventListener('click',function(){
+      var open=fl.hidden;
+      fl.hidden=!open;
+      ft.setAttribute('aria-expanded',String(open));
+      ft.textContent=open?'收起文件名':ftLabel;
+    });
+  }
+
+  var wrap=document.getElementById('pbWrap'), more=document.getElementById('pbMore');
+  more.addEventListener('click',function(){
+    var open=wrap.classList.toggle('open');
+    more.textContent=open?'收起':'展开全文';
+  });
+
+  function copy(btn,text,done){
+    var old=btn.textContent;
+    navigator.clipboard.writeText(text).then(function(){
+      btn.textContent=done;
+      btn.classList.add('is-done');
+      setTimeout(function(){btn.textContent=old;btn.classList.remove('is-done');},1600);
+    });
+  }
+  document.getElementById('copyPrompt').addEventListener('click',function(){
+    copy(this,document.getElementById('pbBody').textContent,'已复制');
+  });
+  document.getElementById('copyRubric').addEventListener('click',function(){
+    copy(this,document.getElementById('rubricFull').textContent,'已复制');
+  });
+
+  document.getElementById('revealBtn').addEventListener('click',function(){
+    document.getElementById('spoiler').hidden=true;
+    document.getElementById('reviewBody').hidden=false;
+  });
+
+  var items=[].slice.call(document.querySelectorAll('.stepbar li[data-step]'));
+  var secs=items.map(function(li){return document.getElementById(li.dataset.step);});
+  function sync(){
+    var line=window.scrollY+180, cur=0;
+    secs.forEach(function(s,k){ if(s.offsetTop<=line) cur=k; });
+    items.forEach(function(li,k){ li.classList.toggle('now',k===cur); });
+  }
+  window.addEventListener('scroll',sync,{passive:true});
+  sync();
+})();
 </script>
 
 </body>
@@ -645,17 +679,17 @@ def render_index(entries: list[Entry]) -> str:
             meta = (f"{esc(sector_label(e.sector))} · 附件 {len(e.ref_names)}"
                     f" · 标准 {len(e.rubric_items)} 条")
             cards.append(
-                f'            <a class="card" href="task-{e.ordinal:02d}.html">\n'
-                f'              <span class="ord">{e.ordinal:02d}</span>\n'
+                f'            <a class="task card card-hover" href="task-{e.ordinal:02d}.html">\n'
+                f'              <span class="ord num">{e.ordinal:02d}</span>\n'
                 f'              <span class="occ">{esc(e.occupation)}</span>\n'
-                f'              <span class="meta">{meta}</span>\n'
+                f'              <span class="meta t-meta">{meta}</span>\n'
                 f"            </a>"
             )
         blocks.append(
-            '        <section class="fmt-group">\n'
+            '        <section class="fmt">\n'
             '          <header class="fmt-head">\n'
-            f'            <span class="fmt-tag">{tag}</span>\n'
-            f'            <span class="fmt-name">{name}</span>\n'
+            f'            <span class="badge badge-pill"><span class="mono">{tag}</span>'
+            f" {name}</span>\n"
             f'            <span class="t-meta">{len(group)} 题</span>\n'
             "          </header>\n"
             '          <div class="cards">\n' + "\n".join(cards) + "\n          </div>\n"
@@ -663,9 +697,8 @@ def render_index(entries: list[Entry]) -> str:
         )
     return INDEX_TEMPLATE.substitute(
         css=INDEX_CSS,
-        topbar=TOPBAR_HTML,
+        topbar=TOPBAR_TEMPLATE.substitute(home_href="#"),
         footer=FOOTER_HTML,
-        js=THEME_JS,
         count=len(entries),
         occ_count=len({e.occupation for e in entries}),
         groups="\n\n".join(blocks),
@@ -677,21 +710,20 @@ def render_attach(e: Entry) -> tuple[str, str]:
     if not e.ref_names:
         return "本题没有参考附件。新建一个空目录作为工作目录，直接进入下一步。", ""
     note = "解压到本地一个新建的空目录，让你的 AI 产品在这个目录里工作。"
-    files = "\n".join(f"          <li>{esc(n)}</li>" for n in e.ref_names)
+    files = "\n".join(f"            <li>{esc(n)}</li>" for n in e.ref_names)
     action = f"""
-      <div class="action">
-        <div class="action-row">
-          <a class="btn-primary" href="files/refs-{e.ordinal:02d}.zip" download>打包下载 zip</a>
-          <p class="t-meta">共 {len(e.ref_names)} 个文件：{ext_summary(e.ref_names)}</p>
-        </div>
+        <div class="action">
+          <div class="action-row">
+            <a class="btn btn-dark" id="dlBtn" href="files/refs-{e.ordinal:02d}.zip" download>打包下载 zip</a>
+            <p class="t-meta">共 {len(e.ref_names)} 个文件：{ext_summary(e.ref_names)}</p>
+          </div>
 
-        <details class="filenames">
-        <summary>查看 {len(e.ref_names)} 个文件名</summary>
-        <ul class="filelist">
+          <button class="btn btn-quiet" id="fileToggle" type="button"
+                  aria-expanded="false" aria-controls="fileList">查看 {len(e.ref_names)} 个文件名</button>
+          <ul class="filelist inset" id="fileList" hidden>
 {files}
-        </ul>
-        </details>
-      </div>"""
+          </ul>
+        </div>"""
     return note, action
 
 
@@ -708,19 +740,19 @@ def render_task(e: Entry, nxt: Entry | None, count: int = 20) -> str:
                  f" · 参考附件 {len(e.ref_names)} 个 · 评分标准 {len(e.rubric_items)} 条"
                  f" · 题面 {len(e.prompt)} 字符")
     attach_note, attach_action = render_attach(e)
-    chips = "\n".join(f'          <p class="filechip">{esc(n)}</p>' for n in e.gold_names)
+    chips = "\n".join(f'            <p class="filechip">{esc(n)}</p>' for n in e.gold_names)
     href, btn = gold_link(e)
     lines = rubric_lines(e.rubric_items)
     if nxt is None:
         next_link = ""
     else:
-        next_link = (f'    <a class="next" href="task-{nxt.ordinal:02d}.html">下一题 '
-                     f'<span class="ord-mark">{nxt.ordinal:02d}</span> {esc(nxt.occupation)} →</a>')
+        next_link = (f'    <a class="next" href="task-{nxt.ordinal:02d}.html">下一题'
+                     f'<span class="ord num">{nxt.ordinal:02d}</span>{esc(nxt.occupation)} →</a>')
     return TASK_TEMPLATE.substitute(
         css=TASK_CSS,
-        topbar=TOPBAR_HTML,
+        topbar=TOPBAR_TEMPLATE.substitute(home_href="index.html"),
         footer=FOOTER_HTML,
-        js=TASK_JS,
+        check_svg=CHECK_SVG,
         count=count,
         ord2=f"{e.ordinal:02d}",
         occupation=esc(e.occupation),
@@ -744,6 +776,8 @@ def build(entries: list[Entry], out: Path) -> None:
         shutil.rmtree(out)
     files_dir = out / "files"
     files_dir.mkdir(parents=True)
+    if FONTS_DIR.is_dir():
+        shutil.copytree(FONTS_DIR, out / "assets" / "fonts")
     (out / "index.html").write_text(render_index(entries), encoding="utf-8")
     ordered = sorted(entries, key=lambda e: e.ordinal)
     for i, e in enumerate(ordered):

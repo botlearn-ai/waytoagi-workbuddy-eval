@@ -2,7 +2,7 @@
 
 对豆包工作、千问办公（QwenWork）、WorkBuddy 做横向测评。题库使用 OpenAI 公开 GDPval 数据集的 220 题，当前本地清单选择 20 题。人在各产品界面完成独立任务，Python 脚本备题、校验输入、读取交付物、调用 judge 并汇总报告。
 
-另有面向公众的自助测评静态站：`build_site.py` 从题库与本地缓存生成 `site/`（首页、20 个题目页、每题附件 zip 与专家金标），拷贝到 botlearn 仓库 `public/eval/` 后由 Vercel 服务于 botlearn.ai/eval/。用户在站上挑题、下载附件、把题面粘进自己的 AI 办公产品，完成后与金标人工对比或把评分标准交给 AI 打分。
+另有面向公众的自助测评静态站：`build_site.py` 从题库与本地缓存生成 `site/`（首页、20 个题目页、每题附件 zip 与专家金标、自托管字体），拷贝到 coeval 仓库 `apps/coeval-web/public/gdpval/` 后随 coeval 前端容器发布（test 环境 coeval.test.botlearn.ai/gdpval/，prod eval.botlearn.com.cn/gdpval/）。用户在站上挑题、下载附件、把题面粘进自己的 AI 办公产品，完成后与金标人工对比或把评分标准交给 AI 打分。
 
 ## 测评流程
 
@@ -25,7 +25,7 @@ pairwise 借鉴 GDPval 的两两比较口径，当前使用自选文本 judge。
 - 判分异常和未完成题留空；人工确认产品运行失败计零分。
 - 合成任务覆盖备题、真实办公文件解析、模拟 judge、缓存失效、汇总和边界。
 - 产品实际做题与真实 judge 试跑由操作人按 DEVFLOW.md 执行。
-- 自助测评静态站生成已实现：按交付格式分组的首页、逐题页（附件打包、题面复制、默认遮挡的金标与评分标准）、明暗双主题，设计与 botlearn 主站统一。
+- 自助测评静态站生成已实现：按交付格式分组的首页、逐题页（附件打包、题面复制、默认遮挡的金标与评分标准），单一浅色画布，设计与 coeval「浅灰柔光 Bento」体系统一，Inter/Poppins 字体自托管。
 
 ## 数据模型
 
