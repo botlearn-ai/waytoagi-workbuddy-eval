@@ -10,15 +10,17 @@ from __future__ import annotations
 
 import argparse
 import html
+import json
 import shutil
 import zipfile
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from string import Template
 from urllib.parse import quote
 
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
+TRANSLATIONS_DIR = Path(__file__).resolve().parent / "translations"
 
 SECTOR_ZH = {
     "Finance and Insurance": "金融保险",
@@ -54,6 +56,7 @@ class Entry:
     ref_paths: tuple[Path, ...]  # 附件本地缓存路径,与 ref_names 一一对应
     gold_names: tuple[str, ...]  # 专家交付物文件名
     gold_paths: tuple[Path, ...]
+    prompt_en: str = ""  # 已翻译时存英文原题;为空表示 prompt 即英文原文
 
 
 def esc(text: str) -> str:
@@ -84,6 +87,32 @@ def ext_summary(names: tuple[str, ...]) -> str:
     counts = Counter(PurePosixPath(n).suffix.lstrip(".").lower() or "其他" for n in names)
     parts = sorted(counts.items(), key=lambda kv: (-kv[1], kv[0]))
     return "，".join(f"{n} 个 {ext}" for ext, n in parts)
+
+
+def load_translation(ordinal: int, rubric_count: int,
+                     tr_dir: Path = TRANSLATIONS_DIR) -> dict:
+    """读取一题的中文译文并校验;站点面向中文参与者,缺译文即构建失败。"""
+    path = tr_dir / f"task-{ordinal:02d}.json"
+    if not path.exists():
+        raise FileNotFoundError(f"缺少译文 {path}:换题后先补 translations/ 再构建")
+    data = json.loads(path.read_text(encoding="utf-8"))
+    if data.get("ordinal") != ordinal:
+        raise ValueError(f"{path.name} 的 ordinal={data.get('ordinal')} 与题序号 {ordinal} 不符")
+    rubric_zh = data.get("rubric_zh") or []
+    if len(rubric_zh) != rubric_count:
+        raise ValueError(f"{path.name} 译文标准 {len(rubric_zh)} 条,原文 {rubric_count} 条")
+    for key in ("occupation_zh", "prompt_zh"):
+        if not str(data.get(key, "")).strip():
+            raise ValueError(f"{path.name} 缺 {key}")
+    return data
+
+
+def apply_translation(e: Entry, tr: dict) -> Entry:
+    """题面与标准换成中文,权重保持原文,英文原题存入 prompt_en。"""
+    rubric = tuple((score, zh) for (score, _), zh
+                   in zip(e.rubric_items, tr["rubric_zh"], strict=True))
+    return replace(e, occupation=tr["occupation_zh"], prompt=tr["prompt_zh"],
+                   prompt_en=e.prompt, rubric_items=rubric)
 
 
 def rubric_lines(items: tuple[tuple[int, str], ...]) -> list[str]:
@@ -356,6 +385,9 @@ TASK_CSS = BASE_CSS + """
 }
 .pb-wrap.open::after{display:none}
 .pb-more{width:100%;border-top:1px solid var(--hairline);border-radius:0}
+.prompt-en{margin-top:12px;overflow:hidden}
+.prompt-en summary{cursor:pointer;padding:14px 20px;font-size:13px;color:var(--ink-soft)}
+.prompt-en .pb-body{max-height:none;border-top:1px solid var(--hairline)}
 .spoiler{
   margin-top:20px;padding:32px;
   border:1px dashed rgba(0,0,0,.16);
@@ -441,7 +473,7 @@ ${topbar}
   <section id="s-intro">
     <div class="container">
       <h1 class="t-hero cjk-balance">GDPval 办公实战测评</h1>
-      <p class="t-body lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库。题面是英文原题，交付的是能直接打开的办公文件：表格、文档、演示、报告。</p>
+      <p class="t-body lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库，题面与评分标准已译成中文。参考附件与专家金标仍是英文原件，交付的是能直接打开的办公文件：表格、文档、演示、报告。</p>
 
       <div class="howto">
         <p class="howto-eyebrow">怎么玩</p>
@@ -548,12 +580,12 @@ ${attach_action}
         <div class="sec-head">
           <p class="eyebrow">第 3 步</p>
           <h2 class="t-sec">题面 prompt</h2>
-          <p class="t-body sec-note">原样粘进产品的聊天框，不要翻译。</p>
+          <p class="t-body sec-note">${prompt_note}</p>
         </div>
 
         <div class="promptbox inset" id="promptBox">
           <div class="pb-head">
-            <p class="t-meta">英文原题 · ${prompt_chars} 字符</p>
+            <p class="t-meta">${prompt_meta}</p>
             <button class="btn btn-dark" id="copyPrompt" type="button">复制题面</button>
           </div>
           <div class="pb-wrap" id="pbWrap">
@@ -561,6 +593,7 @@ ${attach_action}
           </div>
           <button class="btn btn-quiet pb-more" id="pbMore" type="button">展开全文</button>
         </div>
+${prompt_en_block}
       </div>
     </div>
   </section>
@@ -734,11 +767,27 @@ def gold_link(e: Entry) -> tuple[str, str]:
     return f"files/gold-{e.ordinal:02d}.zip", "打包下载专家交付物"
 
 
+PROMPT_EN_TEMPLATE = Template("""        <details class="prompt-en inset">
+          <summary>英文原题（${chars} 字符）</summary>
+          <pre class="pb-body">${prompt_en_html}</pre>
+        </details>""")
+
+
 def render_task(e: Entry, nxt: Entry | None, count: int = 20) -> str:
     fmt_disp = "/".join(f.upper() for f in e.formats)
+    prompt_unit = "字" if e.prompt_en else "字符"
     head_meta = (f"{esc(sector_label(e.sector))} · 交付 {esc(fmt_disp)}"
                  f" · 参考附件 {len(e.ref_names)} 个 · 评分标准 {len(e.rubric_items)} 条"
-                 f" · 题面 {len(e.prompt)} 字符")
+                 f" · 题面 {len(e.prompt)} {prompt_unit}")
+    if e.prompt_en:
+        prompt_meta = f"中文题面 · {len(e.prompt)} 字"
+        prompt_note = "原样粘进产品的聊天框。"
+        prompt_en_block = PROMPT_EN_TEMPLATE.substitute(
+            chars=len(e.prompt_en), prompt_en_html=esc(e.prompt_en))
+    else:
+        prompt_meta = f"英文原题 · {len(e.prompt)} 字符"
+        prompt_note = "原样粘进产品的聊天框，不要翻译。"
+        prompt_en_block = ""
     attach_note, attach_action = render_attach(e)
     chips = "\n".join(f'            <p class="filechip">{esc(n)}</p>' for n in e.gold_names)
     href, btn = gold_link(e)
@@ -759,8 +808,10 @@ def render_task(e: Entry, nxt: Entry | None, count: int = 20) -> str:
         head_meta=head_meta,
         attach_note=attach_note,
         attach_action=attach_action,
-        prompt_chars=len(e.prompt),
+        prompt_meta=prompt_meta,
+        prompt_note=prompt_note,
         prompt_html=esc(e.prompt),
+        prompt_en_block=prompt_en_block,
         rubric_count=len(e.rubric_items),
         rubric_sample=esc("\n\n".join(lines[:2])),
         rubric_full=esc("\n\n".join(lines)),
@@ -824,7 +875,7 @@ def load_entries() -> list[Entry]:
             if not path.exists():
                 evaluate.download(url, path)
             gold_paths.append(path)
-        entries.append(Entry(
+        e = Entry(
             ordinal=t.ordinal,
             occupation=t.occupation,
             sector=rows[t.task_id]["sector"],
@@ -835,7 +886,8 @@ def load_entries() -> list[Entry]:
             ref_paths=tuple(ref_paths),
             gold_names=gold_names,
             gold_paths=tuple(gold_paths),
-        ))
+        )
+        entries.append(apply_translation(e, load_translation(t.ordinal, len(t.rubric))))
     return entries
 
 

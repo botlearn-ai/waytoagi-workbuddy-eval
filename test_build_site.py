@@ -1,5 +1,6 @@
-"""build_site 的合成数据测试:分组、零附件、转义、附件打包、金标链接。"""
+"""build_site 的合成数据测试:分组、零附件、转义、附件打包、金标链接、中文译文。"""
 
+import json
 import zipfile
 
 import pytest
@@ -118,3 +119,54 @@ def test_build_金标单文件直链_多文件打包(tmp_path):
 def test_附件同名冲突报错():
     with pytest.raises(ValueError):
         bs.flatten_refs(("reference_files/h1/a.xlsx", "reference_files/h2/a.xlsx"))
+
+
+def translation(**kw):
+    base = {
+        "ordinal": 1,
+        "occupation_zh": "会计与审计师",
+        "prompt_zh": "编制 April 的月末财务包。",
+        "rubric_zh": ["合计数正确。", "文件名偏离题面要求。"],
+    }
+    base.update(kw)
+    return base
+
+
+def write_translation(tr_dir, data):
+    path = tr_dir / f"task-{data['ordinal']:02d}.json"
+    path.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
+
+
+def test_译文加载与校验(tmp_path):
+    write_translation(tmp_path, translation())
+    assert bs.load_translation(1, 2, tmp_path)["occupation_zh"] == "会计与审计师"
+    with pytest.raises(FileNotFoundError):
+        bs.load_translation(3, 5, tmp_path)
+    write_translation(tmp_path, translation(ordinal=2, rubric_zh=["只有一条"]))
+    with pytest.raises(ValueError):
+        bs.load_translation(2, 2, tmp_path)
+
+
+def test_应用译文保留权重并存英文原题():
+    e = bs.apply_translation(entry(), translation())
+    assert e.occupation == "会计与审计师"
+    assert e.prompt == "编制 April 的月末财务包。"
+    assert e.prompt_en == "Prepare the April month-end financial package."
+    assert e.rubric_items == ((3, "合计数正确。"), (-2, "文件名偏离题面要求。"))
+
+
+def test_题页中文题面并折叠英文原题():
+    e = bs.apply_translation(entry(), translation())
+    html = bs.render_task(e, nxt=None)
+    assert "编制 April 的月末财务包。" in html
+    assert f"中文题面 · {len(e.prompt)} 字" in html
+    assert "<details" in html
+    assert "Prepare the April month-end financial package." in html
+    assert "不要翻译" not in html
+
+
+def test_题页未翻译按英文原题渲染():
+    html = bs.render_task(entry(), nxt=None)
+    assert "英文原题 · 46 字符" in html
+    assert "<details" not in html
+    assert "不要翻译" in html
