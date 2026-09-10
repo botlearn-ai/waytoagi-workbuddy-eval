@@ -166,7 +166,7 @@ uv run python build_site.py
 rsync -a --delete site/ <coeval 仓库>/apps/coeval-web/public/gdpval/
 ```
 
-目录入口 `/gdpval` 由 coeval `apps/coeval-web/next.config.ts` 的一条 rewrite 指到 `/gdpval/index.html`，深层文件走 public/ 精确匹配。换题或改模板后重跑 `build_site.py` 再同步一次。
+目录入口 `/gdpval` 由 coeval `apps/coeval-web/next.config.ts` 的一条 redirect 跳到 `/gdpval/index.html`（站内链接与字体是相对路径，浏览器必须落在真实文件 URL 上），深层文件走 public/ 精确匹配。换题或改模板后重跑 `build_site.py` 再同步一次。
 
 ## 开发与旧交付物入口
 
