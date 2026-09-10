@@ -170,3 +170,12 @@ def test_题页未翻译按英文原题渲染():
     assert "英文原题 · 46 字符" in html
     assert "<details" not in html
     assert "不要翻译" in html
+
+
+def test_中文材料路径解析与缺失报错(tmp_path):
+    target = tmp_path / "task-07" / "refs" / "a.xlsx"
+    target.parent.mkdir(parents=True)
+    target.write_bytes(b"ZH")
+    assert bs.zh_material_path("refs", 7, "a.xlsx", tmp_path) == target
+    with pytest.raises(FileNotFoundError, match="task-07/gold/b.docx"):
+        bs.zh_material_path("gold", 7, "b.docx", tmp_path)

@@ -20,7 +20,7 @@ CSV、JSON、SHA-256 与 Markdown 报告由 Python 标准库处理。
 ```text
 evaluate.py  grade.py  extract.py  llm.py  build_site.py
 test_evaluate.py  test_grade.py  test_extract.py  test_build_site.py
-translations/  20 题的中文译文（occupation_zh、prompt_zh、逐条 rubric_zh），build_site.py 构建时校验并套用
+translations/  20 题中文译文（task-NN.json：occupation_zh、prompt_zh、逐条 rubric_zh）与中文版材料（materials/task-NN/{refs,gold}/，保持英文原文件名），build_site.py 构建时校验并套用
 fonts/         静态站自托管字体（Inter 可变字体、Poppins Light 的 latin woff2，OFL 许可）
 data/          gitignored：gdpval.parquet、task_ids.txt、references/、gold/
 tasks/         gitignored：三产品独立题包、manifest.json、metrics.csv

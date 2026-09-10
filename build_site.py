@@ -21,6 +21,7 @@ from urllib.parse import quote
 
 FONTS_DIR = Path(__file__).resolve().parent / "fonts"
 TRANSLATIONS_DIR = Path(__file__).resolve().parent / "translations"
+MATERIALS_DIR = TRANSLATIONS_DIR / "materials"
 
 SECTOR_ZH = {
     "Finance and Insurance": "金融保险",
@@ -105,6 +106,16 @@ def load_translation(ordinal: int, rubric_count: int,
         if not str(data.get(key, "")).strip():
             raise ValueError(f"{path.name} 缺 {key}")
     return data
+
+
+def zh_material_path(kind: str, ordinal: int, name: str,
+                     materials_dir: Path = MATERIALS_DIR) -> Path:
+    """中文版附件/金标的落点;站点只发中文材料,缺翻译即构建失败。"""
+    path = materials_dir / f"task-{ordinal:02d}" / kind / name
+    if not path.exists():
+        raise FileNotFoundError(
+            f"缺少中文材料 task-{ordinal:02d}/{kind}/{name}:先补 translations/materials/ 再构建")
+    return path
 
 
 def apply_translation(e: Entry, tr: dict) -> Entry:
@@ -473,7 +484,7 @@ ${topbar}
   <section id="s-intro">
     <div class="container">
       <h1 class="t-hero cjk-balance">GDPval 办公实战测评</h1>
-      <p class="t-body lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库，题面与评分标准已译成中文。参考附件与专家金标仍是英文原件，交付的是能直接打开的办公文件：表格、文档、演示、报告。</p>
+      <p class="t-body lede">${count} 道来自 ${occ_count} 个真实职业的办公任务，出自 OpenAI 公开的 GDPval 题库。题面、评分标准、参考附件与专家金标都已译成中文（文件名与关键标识保留英文原文，便于对照定位），交付的是能直接打开的办公文件：表格、文档、演示。</p>
 
       <div class="howto">
         <p class="howto-eyebrow">怎么玩</p>
@@ -866,7 +877,7 @@ def load_entries() -> list[Entry]:
             path = evaluate.DOWNLOADS / grade.fingerprint(url) / PurePosixPath(name).name
             if not path.exists():
                 evaluate.download(url, path)
-            ref_paths.append(path)
+            ref_paths.append(zh_material_path("refs", t.ordinal, PurePosixPath(name).name))
         gold_root = grade.GOLD_DIR / grade.task_signature(t)
         gold_names = flatten_refs(t.gold_names)
         gold_paths = []
@@ -874,7 +885,7 @@ def load_entries() -> list[Entry]:
             path = gold_root / name
             if not path.exists():
                 evaluate.download(url, path)
-            gold_paths.append(path)
+            gold_paths.append(zh_material_path("gold", t.ordinal, PurePosixPath(name).name))
         e = Entry(
             ordinal=t.ordinal,
             occupation=t.occupation,
