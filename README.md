@@ -103,8 +103,7 @@ uv run ruff check .
 | 文档 | 内容 |
 |---|---|
 | [DEVFLOW.md](DEVFLOW.md) | 完整操作步骤、人工记录、重评、开发命令及平铺交付物入口 |
-| [PROJECT.md](PROJECT.md) | 功能状态、评分模型与模块职责 |
+| [PROJECT.md](PROJECT.md) | 已实现的功能、评分模型与模块职责 |
 | [PATTERNS.md](PATTERNS.md) | 输入校验、状态、缓存与文件处理约定 |
 | [TECHSTACK.md](TECHSTACK.md) | 依赖、目录与外部服务 |
 | [AGENTS.md](AGENTS.md) | 仓库协作规则 |
-| [BACKLOG.md](BACKLOG.md) | 当前待办 |
