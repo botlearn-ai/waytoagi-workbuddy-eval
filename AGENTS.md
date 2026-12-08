@@ -6,12 +6,10 @@ GDPval 办公产品测评：独立题包、人工记录、两种判分口径与�
 
 | 文档 | 内容 |
 |---|---|
-| [PROJECT.md](PROJECT.md) | 目的、两种判分口径、功能状态、数据模型、模块 |
+| [PROJECT.md](PROJECT.md) | 目的、两种判分口径、已实现的功能、数据模型、模块 |
 | [PATTERNS.md](PATTERNS.md) | 设计约定 |
 | [TECHSTACK.md](TECHSTACK.md) | 依赖、目录、环境变量 |
 | [DEVFLOW.md](DEVFLOW.md) | 备题、会话隔离、人工记录、判分报告、静态站构建与开发命令 |
-
-当前待办在 [BACKLOG.md](BACKLOG.md)。
 
 ## 本 repo 铁律
 
